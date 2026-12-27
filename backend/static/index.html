@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NagarFix — The Civic Complaint Agent</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: { extend: {
+    colors: { ink:'#0b1020', panel:'#121a2e', line:'#1f2b45', saffron:'#ff7a1a' },
+    fontFamily: { sans:['Inter','ui-sans-serif','system-ui'], mono:['JetBrains Mono','ui-monospace','monospace'] }
+  }}
+};
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style type="text/tailwindcss">
+  .navbtn{@apply px-4 py-2 rounded-xl text-sm font-semibold border border-line text-slate-300 hover:border-saffron/60 hover:text-white transition;}
+  .navbtn-active{@apply bg-saffron text-ink border-saffron;}
+  .btn{@apply px-4 py-2 rounded-xl font-semibold text-sm transition active:scale-95 disabled:opacity-50;}
+  .btn-primary{@apply bg-saffron text-ink hover:bg-orange-400;}
+  .btn-ghost{@apply border border-line text-slate-300 hover:border-saffron/60 hover:text-white;}
+  .input{@apply w-full bg-ink border border-line rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-saffron/70;}
+  .label{@apply block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider;}
+  .card{@apply bg-panel border border-line rounded-2xl;}
+</style>
+<style>
+  body{background:#0b1020;}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:#1f2b45;border-radius:8px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .trace-line{animation:fadeUp .35s ease both}
+  details>summary{cursor:pointer;list-style:none}
+  details>summary::-webkit-details-marker{display:none}
+  .leaflet-container{background:#0b1020}
+</style>
+</head>
+<body class="text-slate-200 font-sans min-h-screen">
+
+<!-- ══════════ NAV ══════════ -->
+<nav class="sticky top-0 z-40 bg-ink/80 backdrop-blur border-b border-line">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-saffron/15 border border-saffron/40 grid place-items-center text-xl">🛠️</div>
+      <div>
+        <div class="font-extrabold text-white leading-none text-lg">NagarFix</div>
+        <div class="text-[11px] text-slate-400">the civic agent that never gives up</div>
+      </div>
+    </div>
+    <div class="flex gap-2">
+      <button onclick="show('report')" id="nav-report" class="navbtn navbtn-active">📸 Report Issue</button>
+      <button onclick="show('dashboard')" id="nav-dashboard" class="navbtn">📊 Dashboard</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ══════════ VIEW: REPORT ══════════ -->
+<main id="view-report" class="max-w-7xl mx-auto px-4 py-10 grid lg:grid-cols-2 gap-10">
+
+  <!-- Left: pitch -->
+  <section class="flex flex-col justify-center">
+    <span class="self-start px-3 py-1.5 rounded-full border border-saffron/40 bg-saffron/10 text-saffron text-xs font-bold">🤖 AUTONOMOUS AI AGENT · LangGraph + Gemini Vision</span>
+    <h1 class="mt-6 text-4xl md:text-5xl font-black text-white leading-tight">
+      Spot it. Snap it.<br/><span class="text-saffron">The agent does the rest.</span>
+    </h1>
+    <p class="mt-4 text-slate-400 max-w-lg">
+      NagarFix identifies civic issues from a single photo, drafts a formal complaint,
+      files it with the correct authority — and then <b class="text-slate-200">follows up relentlessly</b>,
+      escalating all the way to an RTI application if officials don't act.
+    </p>
+    <div class="flex flex-wrap gap-2 mt-6">
+      <span class="px-3 py-1.5 rounded-full border border-line text-xs text-slate-300">👁️ Perceives photo</span>
+      <span class="px-3 py-1.5 rounded-full border border-line text-xs text-slate-300">🧭 Routes authority</span>
+      <span class="px-3 py-1.5 rounded-full border border-line text-xs text-slate-300">✍️ Drafts complaint</span>
+      <span class="px-3 py-1.5 rounded-full border border-line text-xs text-slate-300">📮 Files it</span>
+      <span class="px-3 py-1.5 rounded-full border border-line text-xs text-slate-300">🔍 Tracks</span>
+      <span class="px-3 py-1.5 rounded-full border border-line text-xs text-slate-300">⏫ Escalates → ⚖️ RTI</span>
+    </div>
+  </section>
+
+  <!-- Right: form + trace -->
+  <section>
+    <div class="card p-6">
+      <h2 class="font-bold text-white text-lg mb-4">Report a civic issue</h2>
+      <form id="report-form" class="space-y-4">
+        <label for="photo" class="block cursor-pointer">
+          <div class="border-2 border-dashed border-line rounded-2xl p-5 text-center hover:border-saffron/50 transition">
+            <div id="preview-wrap" class="hidden mb-3"><img id="preview" class="mx-auto max-h-44 rounded-xl border border-line"/></div>
+            <div id="drop-hint">
+              <div class="text-4xl mb-2">📸</div>
+              <div class="font-semibold text-white text-sm">Click to upload a photo</div>
+              <div class="text-xs text-slate-500 mt-1">Pothole · Garbage · Broken streetlight · Waterlogging…</div>
+            </div>
+          </div>
+          <input id="photo" name="image" type="file" accept="image/*" capture="environment" class="hidden" required/>
+        </label>
+
+        <div>
+          <label class="label">Description (optional)</label>
+          <textarea name="description" rows="2" class="input" placeholder="e.g. Huge pothole near the bus stop, two wheelers keep skidding…"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label">Address / Landmark</label>
+            <input name="address" class="input" placeholder="MG Road, near bus stop"/></div>
+          <div><label class="label">Ward</label>
+            <input name="ward" class="input" placeholder="Ward 12"/></div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="geolocate()" class="btn btn-ghost">📍 Use my location</button>
+          <span id="coords" class="text-xs text-slate-500 font-mono"></span>
+          <input type="hidden" name="lat" id="lat" value="0"/>
+          <input type="hidden" name="lng" id="lng" value="0"/>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label">Your name</label>
+            <input name="name" class="input" required placeholder="Demo User"/></div>
+          <div><label class="label">Email</label>
+            <input name="email" type="email" class="input" required placeholder="you@gmail.com"/></div>
+        </div>
+
+        <button id="submit-btn" type="submit" class="btn btn-primary w-full !py-3 text-base">🚀 Deploy the Agent</button>
+      </form>
+    </div>
+
+    <!-- Live agent trace -->
+    <div id="trace-box" class="hidden card mt-4 p-5 font-mono text-sm">
+      <div class="font-sans font-bold text-white text-sm mb-3">⚡ Live Agent Trace</div>
+      <div id="trace-lines" class="space-y-2 text-slate-300"></div>
+    </div>
+
+    <!-- Human-in-the-loop confirmation -->
+    <div id="confirm-box" class="hidden card mt-4 p-5 border-amber-500/40">
+      <div class="font-bold text-amber-300 mb-1">🙋 Human-in-the-loop checkpoint</div>
+      <p id="confirm-hint" class="text-xs text-slate-400 mb-3"></p>
+      <div class="flex gap-2">
+        <select id="confirm-type" class="input">
+          <option value="pothole">pothole</option>
+          <option value="garbage">garbage</option>
+          <option value="streetlight">streetlight</option>
+          <option value="waterlogging">waterlogging</option>
+          <option value="fallen_tree">fallen_tree</option>
+          <option value="open_manhole">open_manhole</option>
+          <option value="other">other</option>
+        </select>
+        <button onclick="confirmType()" class="btn btn-primary whitespace-nowrap">Confirm & File →</button>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div id="result-box" class="hidden card mt-4 p-5 border-emerald-500/40"></div>
+  </section>
+</main>
+
+<!-- ══════════ VIEW: DASHBOARD ══════════ -->
+<main id="view-dashboard" class="hidden max-w-7xl mx-auto px-4 py-8">
+  <div class="flex items-center justify-between mb-6">
+    <h2 class="text-2xl font-extrabold text-white">City Dashboard</h2>
+    <button onclick="loadDashboard()" class="btn btn-ghost">🔄 Refresh</button>
+  </div>
+
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="card p-5"><div id="stat-total" class="text-3xl font-extrabold text-white">0</div><div class="text-xs text-slate-400 mt-1">Total Complaints</div></div>
+    <div class="card p-5"><div id="stat-esc" class="text-3xl font-extrabold text-orange-300">0</div><div class="text-xs text-slate-400 mt-1">Escalated</div></div>
+    <div class="card p-5"><div id="stat-rti" class="text-3xl font-extrabold text-purple-300">0</div><div class="text-xs text-slate-400 mt-1">RTI Drafted</div></div>
+    <div class="card p-5"><div id="stat-res" class="text-3xl font-extrabold text-emerald-300">0</div><div class="text-xs text-slate-400 mt-1">Resolved</div></div>
+  </div>
+
+  <div id="map" class="h-64 md:h-72 w-full rounded-2xl border border-line mb-8 z-0"></div>
+
+  <div id="kanban" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+</main>
+
+<!-- ══════════ DETAIL DRAWER ══════════ -->
+<div id="drawer" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-black/70" onclick="closeDrawer()"></div>
+  <aside class="absolute right-0 top-0 h-full w-full max-w-2xl bg-panel border-l border-line overflow-y-auto">
+    <div class="p-6">
+      <div id="drawer-trace" class="hidden card p-4 mb-4 font-mono text-xs">
+        <div class="font-sans font-bold text-white text-sm mb-2">🤖 Agent Activity</div>
+        <div id="drawer-trace-lines" class="space-y-1.5 text-slate-300"></div>
+      </div>
+      <div id="drawer-body"></div>
+    </div>
+  </aside>
+</div>
+
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden"></div>
+
+<footer class="border-t border-line mt-10 py-6 text-center text-xs text-slate-500">
+  NagarFix · Built at AI Agent Hackathon 2026 · “Every citizen deserves a tireless advocate.”
+</footer>
+
+<script>
+/* ─────────────────────────────────────────────
+   State & helpers
+───────────────────────────────────────────── */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => (s ?? '').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+let map = null, markers = [], currentCid = null;
+
+function show(view){
+  ['report','dashboard'].forEach(v=>{
+    $('view-'+v).classList.toggle('hidden', v!==view);
+    $('nav-'+v).classList.toggle('navbtn-active', v===view);
+  });
+  if(view==='dashboard'){ loadDashboard(); setTimeout(()=>map && map.invalidateSize(),150); }
+}
+
+function toast(msg, ok=true){
+  const t=$('toast');
+  t.innerHTML=`<div class="px-4 py-2.5 rounded-xl text-sm font-semibold border ${ok?'bg-emerald-500/10 border-emerald-500/40 text-emerald-300':'bg-red-500/10 border-red-500/40 text-red-300'}">${esc(msg)}</div>`;
+  t.classList.remove('hidden');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),3200);
+}
+
+/* ─────────────────────────────────────────────
+   Report flow
+───────────────────────────────────────────── */
+$('photo').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return;
+  $('preview').src=URL.createObjectURL(f);
+  $('preview-wrap').classList.remove('hidden');
+  $('drop-hint').classList.add('hidden');
+});
+
+function geolocate(){
+  if(!navigator.geolocation) return toast('Geolocation not supported', false);
+  navigator.geolocation.getCurrentPosition(p=>{
+    $('lat').value=p.coords.latitude.toFixed(6);
+    $('lng').value=p.coords.longitude.toFixed(6);
+    $('coords').textContent=`📍 ${$('lat').value}, ${$('lng').value}`;
+  }, ()=>toast('Location unavailable', false));
+}
+
+function resetTrace(box='trace-box', lines='trace-lines'){
+  $(box).classList.remove('hidden'); $(lines).innerHTML='';
+}
+function addTraceLine(linesId, text){
+  const d=document.createElement('div');
+  d.className='trace-line flex gap-2 items-start';
+  d.innerHTML=`<span class="text-saffron">▸</span><span>${esc(text)}</span>`;
+  $(linesId).appendChild(d);
+}
+async function animateTrace(lines, linesId='trace-lines'){
+  for(const l of lines){ addTraceLine(linesId, l); await new Promise(r=>setTimeout(r,650)); }
+}
+
+async function readApiJson(res){
+  const body=await res.text();
+  let data={};
+  try{ data=body?JSON.parse(body):{}; }
+  catch{ data={detail:body.slice(0,300)||`HTTP ${res.status}`}; }
+  if(!res.ok) throw new Error(data.detail||`Request failed (${res.status})`);
+  return data;
+}
+
+async function submitComplaint(e){
+  e.preventDefault();
+  const btn=$('submit-btn'); btn.disabled=true; btn.textContent='⏳ Agent working…';
+  $('result-box').classList.add('hidden'); $('confirm-box').classList.add('hidden');
+  resetTrace();
+  addTraceLine('trace-lines','📤 Uploading photo & briefing the agent…');
+  try{
+    const fd=new FormData($('report-form'));
+    const res=await fetch('/api/complaints',{method:'POST',body:fd});
+    const data=await readApiJson(res);
+    currentCid=data.complaint_id;
+    await animateTrace(data.trace||[]);
+    if(data.status==='AWAITING_CONFIRMATION') showConfirm(data);
+    else showResult(data);
+    toast('Agent run complete');
+  }catch(err){
+    addTraceLine('trace-lines','❌ '+err.message); toast(err.message,false);
+  }
+  btn.disabled=false; btn.textContent='🚀 Deploy the Agent';
+}
+$('report-form').addEventListener('submit', submitComplaint);
+
+function showConfirm(data){
+  $('confirm-box').classList.remove('hidden');
+  $('confirm-type').value=data.issue_type||'other';
+  $('confirm-hint').textContent=
+    `The agent detected "${data.issue_type}" but confidence was ${(data.confidence*100).toFixed(0)}%. Confirm or correct before it files anything:`
+}
+
+async function confirmType(){
+  const res=await fetch(`/api/complaints/${currentCid}/confirm`,{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({issue_type:$('confirm-type').value})});
+  const data=await readApiJson(res);
+  $('confirm-box').classList.add('hidden');
+  await animateTrace(data.trace||[]);
+  showResult(data);
+}
+
+function showResult(data){
+  const b=$('result-box'); b.classList.remove('hidden');
+  b.innerHTML=`
+    <div class="flex items-start gap-3">
+      <div class="text-3xl">✅</div>
+      <div>
+        <div class="font-bold text-white">Complaint filed autonomously</div>
+        <div class="text-sm text-slate-400 mt-0.5">Tracking ID: <span class="font-mono text-saffron">${esc(data.tracking_id)}</span></div>
+        <div class="text-xs text-slate-500 mt-1">Emailed to ${esc(data.authority?.name||'the authority')} · The agent will keep following up — forever if needed.</div>
+      </div>
+    </div>
+    <div class="mt-4 flex gap-2">
+      <button class="btn btn-primary" onclick="show('dashboard')">Open Dashboard →</button>
+      <button class="btn btn-ghost" onclick="openDetail('${data.complaint_id}')">View Details</button>
+    </div>`;
+}
+
+/* ─────────────────────────────────────────────
+   Dashboard
+───────────────────────────────────────────── */
+const COLS=[
+  {title:'📮 Filed', accent:'text-sky-300', match:s=>['FILED','ACKED','IN_PROGRESS','ROUTED','DRAFTED','PERCEIVED','AWAITING_CONFIRMATION'].includes(s)},
+  {title:'⏫ Escalated', accent:'text-orange-300', match:s=>s==='ESCALATED'},
+  {title:'⚖️ RTI Ready', accent:'text-purple-300', match:s=>s==='RTI_READY'},
+  {title:'✅ Resolved', accent:'text-emerald-300', match:s=>s==='RESOLVED'},
+];
+
+async function loadDashboard(){
+  const list=await (await fetch('/api/complaints')).json();
+  $('stat-total').textContent=list.length;
+  $('stat-esc').textContent=list.filter(c=>c.status==='ESCALATED').length;
+  $('stat-rti').textContent=list.filter(c=>c.status==='RTI_READY').length;
+  $('stat-res').textContent=list.filter(c=>c.status==='RESOLVED').length;
+  renderKanban(list); renderMap(list);
+}
+
+const sevColor=s=>s>=7?'bg-red-500':s>=4?'bg-amber-500':'bg-emerald-500';
+
+function cardHTML(c){
+  return `<div onclick="openDetail('${c.complaint_id}')" class="card p-3.5 hover:border-saffron/50 cursor-pointer transition group">
+    <div class="flex items-center justify-between">
+      <span class="font-mono text-[11px] text-slate-500">${esc(c.tracking_id||'')}</span>
+      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${sevColor(c.severity)}/20 text-white">SEV ${c.severity}</span>
+    </div>
+    <div class="mt-1.5 font-semibold text-white capitalize group-hover:text-saffron transition">${esc(c.issue_type).replace('_',' ')}</div>
+    <div class="text-xs text-slate-400 truncate">${esc(c.location?.address||'No address')}</div>
+    <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+      <span>📅 ${c.days_open}d open</span>
+      ${c.follow_up_count?`<span>🔁 ${c.follow_up_count} follow-ups</span>`:''}
+    </div>
+  </div>`;
+}
+
+function renderKanban(list){
+  $('kanban').innerHTML = COLS.map(col=>{
+    const items=list.filter(c=>col.match(c.status));
+    return `<div>
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold ${col.accent}">${col.title}</h3>
+        <span class="text-xs text-slate-500 font-mono">${items.length}</span>
+      </div>
+      <div class="space-y-3">${items.map(cardHTML).join('')||'<div class="text-xs text-slate-600 italic px-1">No complaints</div>'}</div>
+    </div>`;
+  }).join('');
+}
+
+const statusColor=s=>s==='RESOLVED'?'#34d399':s==='ESCALATED'?'#fb923c':s==='RTI_READY'?'#c084fc':'#38bdf8';
+
+function renderMap(list){
+  if(!map){
+    map=L.map('map',{scrollWheelZoom:false}).setView([20.59,78.96],5);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom:19
+    }).addTo(map);
+  }
+  markers.forEach(m=>map.removeLayer(m)); markers=[];
+  const pts=list.filter(c=>c.location && c.location.lat && c.location.lng);
+  pts.forEach(c=>{
+    const m=L.circleMarker([c.location.lat,c.location.lng],
+      {radius:9,color:statusColor(c.status),fillColor:statusColor(c.status),fillOpacity:.7,weight:2}).addTo(map);
+    m.on('click',()=>openDetail(c.complaint_id));
+    markers.push(m);
+  });
+  if(pts.length) map.fitBounds(pts.map(c=>[c.location.lat,c.location.lng]),{padding:[40,40],maxZoom:14});
+}
+
+/* ─────────────────────────────────────────────
+   Detail drawer
+───────────────────────────────────────────── */
+function statusPill(s){
+  const m={FILED:'bg-sky-500/15 text-sky-300 border-sky-500/30',
+    ESCALATED:'bg-orange-500/15 text-orange-300 border-orange-500/30',
+    RTI_READY:'bg-purple-500/15 text-purple-300 border-purple-500/30',
+    RESOLVED:'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    AWAITING_CONFIRMATION:'bg-amber-500/15 text-amber-300 border-amber-500/30'};
+  return m[s]||'bg-slate-500/15 text-slate-300 border-slate-500/30';
+}
+const kindColor=k=>({FILED:'bg-sky-400',ESCALATED:'bg-orange-400',RTI_READY:'bg-purple-400',
+  RESOLVED:'bg-emerald-400',SIM:'bg-slate-500',ACKED:'bg-sky-300',IN_PROGRESS:'bg-amber-300'}[k]||'bg-slate-400');
+
+async function openDetail(cid){
+  currentCid=cid;
+  $('drawer').classList.remove('hidden');
+  await refreshDrawer();
+}
+
+async function refreshDrawer(){
+  if(!currentCid) return;
+  const c=await (await fetch(`/api/complaints/${currentCid}`)).json();
+  const tl=await (await fetch(`/api/complaints/${currentCid}/timeline`)).json();
+  fillDrawer(c, tl);
+}
+
+function fillDrawer(c, tl){
+  $('drawer-body').innerHTML=`
+  <button onclick="closeDrawer()" class="btn btn-ghost mb-4">← Close</button>
+
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <h2 class="text-2xl font-extrabold text-white capitalize">${esc(c.issue_type).replace('_',' ')}</h2>
+      <div class="font-mono text-xs text-slate-500 mt-1">${esc(c.tracking_id||'')}</div>
+    </div>
+    <span class="px-3 py-1.5 rounded-full border text-xs font-bold ${statusPill(c.status)}">${esc(c.status)}</span>
+  </div>
+
+  <div class="grid grid-cols-3 gap-3 mt-5">
+    <div class="card p-3"><div class="text-[10px] text-slate-500 uppercase font-bold">Severity</div>
+      <div class="flex items-center gap-2 mt-2"><div class="flex-1 h-2 rounded-full bg-ink overflow-hidden"><div class="h-full ${sevColor(c.severity)}" style="width:${c.severity*10}%"></div></div><span class="text-xs font-bold">${c.severity}/10</span></div></div>
+    <div class="card p-3"><div class="text-[10px] text-slate-500 uppercase font-bold">Days open</div><div class="text-2xl font-extrabold text-white mt-1">${c.days_open}</div></div>
+    <div class="card p-3"><div class="text-[10px] text-slate-500 uppercase font-bold">Follow-ups</div><div class="text-2xl font-extrabold text-white mt-1">${c.follow_up_count}</div></div>
+  </div>
+
+  <div class="card p-4 mt-4">
+    <div class="text-xs font-bold text-slate-400 uppercase mb-2">🏛️ Routed to</div>
+    <div class="font-semibold text-white text-sm">${esc(c.authority?.name||'')}</div>
+    <div class="text-xs text-slate-500 font-mono mt-0.5">${esc(c.authority?.email||'')}</div>
+    ${c.location?.address?`<div class="text-xs text-slate-400 mt-2">📍 ${esc(c.location.address)}${c.location.ward?` · ${esc(c.location.ward)}`:''}</div>`:''}
+  </div>
+
+  ${c.summary?`<div class="card p-4 mt-4"><div class="text-xs font-bold text-slate-400 uppercase mb-2">👁️ What the agent saw</div><p class="text-sm text-slate-300">${esc(c.summary)}</p></div>`:''}
+
+  ${c.draft?`<details class="card p-4 mt-4"><summary class="font-bold text-sky-300 text-sm">📄 Complaint filed by agent <span class="text-slate-500 text-xs">(click to expand)</span></summary><pre class="mt-3 whitespace-pre-wrap text-xs text-slate-300 font-mono bg-ink rounded-xl p-4 border border-line max-h-72 overflow-y-auto">${esc(c.draft)}</pre></details>`:''}
+
+  ${c.rti_draft?`<details open class="card p-4 mt-4 border-purple-500/40"><summary class="font-bold text-purple-300 text-sm">⚖️ RTI Application — drafted autonomously by the agent 🔥</summary><pre class="mt-3 whitespace-pre-wrap text-xs text-slate-300 font-mono bg-ink rounded-xl p-4 border border-line max-h-80 overflow-y-auto">${esc(c.rti_draft)}</pre></details>`:''}
+
+  <div class="card p-4 mt-4 border-saffron/30">
+    <div class="text-xs font-bold text-saffron uppercase tracking-wide mb-1">⚡ Agent Controls (demo)</div>
+    <p class="text-[11px] text-slate-500 mb-3">In production a scheduler runs follow-ups automatically every few days. For the demo: simulate time passing & authority actions.</p>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn btn-ghost" onclick="simulateDays('${c.complaint_id}')">⏩ +8 days</button>
+      <button id="btn-followup" class="btn btn-primary" onclick="runFollowup('${c.complaint_id}')">🤖 Run Follow-up Agent</button>
+      ${c.status!=='RESOLVED'?`<button class="btn btn-ghost" onclick="markResolved('${c.complaint_id}')">✅ Mark Resolved (authority)</button>`:''}
+    </div>
+  </div>
+
+  <div class="mt-6">
+    <div class="text-xs font-bold text-slate-400 uppercase mb-3">🕓 Timeline — everything the agent did</div>
+    ${tl.length?tl.map(e=>`
+      <div class="flex gap-3">
+        <div class="flex flex-col items-center"><div class="w-2.5 h-2.5 rounded-full ${kindColor(e.kind)} mt-1.5"></div><div class="flex-1 w-px bg-line"></div></div>
+        <div class="pb-4"><div class="text-[11px] text-slate-500">${new Date(e.ts).toLocaleString()}</div><div class="text-sm text-slate-300">${esc(e.message)}</div></div>
+      </div>`).join(''):'<div class="text-xs text-slate-600 italic">No events yet</div>'}
+  </div>`;
+}
+
+function closeDrawer(){ $('drawer').classList.add('hidden'); }
+
+/* ─────────────────────────────────────────────
+   Agent actions (demo controls)
+───────────────────────────────────────────── */
+async function simulateDays(cid){
+  await fetch(`/api/complaints/${cid}/simulate-days/8`,{method:'POST'});
+  toast('⏩ Simulated 8 days passing');
+  refreshDrawer(); loadDashboard();
+}
+
+async function runFollowup(cid){
+  const btn=$('btn-followup'); if(btn){btn.disabled=true; btn.textContent='⏳ Working…';}
+  resetTrace('drawer-trace','drawer-trace-lines');
+  addTraceLine('drawer-trace-lines','🤖 Agent woke up — checking complaint status…');
+  try{
+    const res=await fetch(`/api/complaints/${cid}/followup`,{method:'POST'});
+    const data=await res.json();
+    await animateTrace(data.trace||[],'drawer-trace-lines');
+    (data.citizen_updates||[]).forEach(u=>addTraceLine('drawer-trace-lines','📣 '+u));
+    toast('Follow-up complete');
+  }catch(e){ addTraceLine('drawer-trace-lines','❌ '+e.message); }
+  refreshDrawer(); loadDashboard();
+}
+
+async function markResolved(cid){
+  await fetch(`/api/complaints/${cid}/status`,{method:'PATCH',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'RESOLVED'})});
+  toast('Authority marked it resolved — run the follow-up agent to close the case');
+  refreshDrawer(); loadDashboard();
+}
+
+/* init */
+show('report');
+</script>
+</body>
+</html>

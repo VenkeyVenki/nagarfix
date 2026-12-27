@@ -1,0 +1,44 @@
+{
+  "city_default": {
+    "pothole": {
+      "name": "Roads & Maintenance Department, Municipal Corporation",
+      "email": "roads.dept@citycorp.gov.in",
+      "escalation": [
+        { "name": "Ward Engineer", "email": "ward.engineer@citycorp.gov.in" },
+        { "name": "Zonal Commissioner", "email": "zonal.comm@citycorp.gov.in" }
+      ]
+    },
+    "garbage": {
+      "name": "Solid Waste Management Department",
+      "email": "swm@citycorp.gov.in",
+      "escalation": [
+        { "name": "Sanitary Inspector", "email": "sanitary.ward@citycorp.gov.in" },
+        { "name": "Health Officer", "email": "health.officer@citycorp.gov.in" }
+      ]
+    },
+    "streetlight": {
+      "name": "Electrical Department, Municipal Corporation",
+      "email": "electrical@citycorp.gov.in",
+      "escalation": [
+        { "name": "Assistant Electrical Engineer", "email": "aee.ward@citycorp.gov.in" },
+        { "name": "Executive Engineer", "email": "ee.electrical@citycorp.gov.in" }
+      ]
+    },
+    "waterlogging": {
+      "name": "Storm Water Drainage Department",
+      "email": "drainage@citycorp.gov.in",
+      "escalation": [
+        { "name": "Ward Engineer", "email": "ward.engineer@citycorp.gov.in" },
+        { "name": "Chief Engineer", "email": "chief.engineer@citycorp.gov.in" }
+      ]
+    },
+    "other": {
+      "name": "Central Grievance Cell, Municipal Corporation",
+      "email": "grievance@citycorp.gov.in",
+      "escalation": [
+        { "name": "Deputy Commissioner", "email": "deputy.comm@citycorp.gov.in" },
+        { "name": "Municipal Commissioner", "email": "commissioner@citycorp.gov.in" }
+      ]
+    }
+  }
+}
